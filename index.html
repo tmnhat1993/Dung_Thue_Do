@@ -395,7 +395,7 @@
 
     <div id="submitContent" hidden>
     <div class="section-title">Nhập liệu thuê đồ</div>
-    <p class="section-sub">Paste data từng slot vào ô bên dưới. Mỗi ô là một đơn thuê riêng.</p>
+    <p class="section-sub">Paste data từng slot vào ô bên dưới. Mỗi ô là một đơn thuê riêng. Ngày dạng <strong>dd/mm</strong>: nếu ngày đó trong năm nay đã qua (từ 01/01 đến trước hôm nay) thì tự gắn <strong>năm sau</strong> — ví dụ nhập 03/01 khi đang tháng 12/2026 ra 03/01/2027. Muốn giữ năm cũ thì ghi đủ <strong>dd/mm/yyyy</strong>.</p>
 
     <div class="config-bar">
       <label>🔗 Google Sheet Web App URL</label>
@@ -558,13 +558,31 @@ function initSubmitGate() {
 // ────────────────────────────────────────────
 function getCurrentYear() { return new Date().getFullYear(); }
 
-function parseDate(str) {
-  // Accepts d/m or d/m/yyyy
+// dd/mm không có năm: lấy lần xuất hiện gần nhất từ hôm nay trở đi.
+// Ngày đã qua trong năm nay (từ 01/01 đến trước hôm nay) → năm sau.
+// Đang 12/2026 thì 03/01 thành 03/01/2027, còn 20/12 vẫn là 20/12/2026.
+// Ghi đủ dd/mm/yyyy thì giữ đúng năm đã nhập.
+function inferYearForMonthDay(day, month, today) {
+  const now = today || new Date();
+  const year = now.getFullYear();
+  const todayStart = new Date(year, now.getMonth(), now.getDate());
+  const thisYearDate = new Date(year, month - 1, day);
+  if (thisYearDate < todayStart) return year + 1;
+  return year;
+}
+
+function parseDate(str, today) {
   const parts = str.trim().split('/');
   if (parts.length < 2) return str.trim();
-  const d = parts[0].padStart(2,'0');
-  const m = parts[1].padStart(2,'0');
-  const y = parts[2] ? parts[2] : getCurrentYear();
+  const dayNum = parseInt(parts[0], 10);
+  const monthNum = parseInt(parts[1], 10);
+  if (!Number.isFinite(dayNum) || !Number.isFinite(monthNum) || monthNum < 1 || monthNum > 12 || dayNum < 1 || dayNum > 31) {
+    return str.trim();
+  }
+  const d = String(dayNum).padStart(2, '0');
+  const m = String(monthNum).padStart(2, '0');
+  const explicitYear = parts[2] ? parts[2].trim() : '';
+  const y = explicitYear || String(inferYearForMonthDay(dayNum, monthNum, today));
   return `${d}/${m}/${y}`;
 }
 
@@ -657,11 +675,11 @@ function updatePreview(id, text) {
   const r = rows[0];
   el.classList.add('visible');
   el.innerHTML = `
-    <div class="preview-chip"><strong>Khách:</strong> ${r.colA}</div>
-    <div class="preview-chip"><strong>Ngày:</strong> ${r.colE}</div>
-    <div class="preview-chip"><strong>Cọc:</strong> ${r.colD}</div>
+    <div class="preview-chip"><strong>Khách:</strong> ${escapeHtml(r.colA)}</div>
+    <div class="preview-chip"><strong>Ngày:</strong> ${escapeHtml(r.colE)}</div>
+    <div class="preview-chip"><strong>Cọc:</strong> ${escapeHtml(r.colD)}</div>
     <div class="preview-chip"><strong>${rows.length} đồ</strong></div>
-    ${r.colG ? `<div class="preview-chip"><strong>Note:</strong> ${r.colG}</div>` : ''}
+    ${r.colG ? `<div class="preview-chip"><strong>Note:</strong> ${escapeHtml(r.colG)}</div>` : ''}
   `;
 }
 
@@ -823,10 +841,10 @@ function renderCalendar(data, start, end) {
       bodyHtml += `
         <tr>
           <td class="td-date" style="${isWeekend ? 'color:var(--pink)' : ''}">${dayLabel}</td>
-          <td class="td-name">${r.colA || ''}</td>
+          <td class="td-name">${escapeHtml(r.colA || '')}</td>
           <td class="td-detail">
-            <div class="detail-item">${r.colF || ''}</div>
-            ${r.colG ? `<div class="detail-note">📅 ${r.colG}</div>` : ''}
+            <div class="detail-item">${escapeHtml(r.colF || '')}</div>
+            ${r.colG ? `<div class="detail-note">📅 ${escapeHtml(r.colG)}</div>` : ''}
           </td>
         </tr>`;
     });
